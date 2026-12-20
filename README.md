@@ -140,5 +140,5 @@ Support/
 scripts/
   build-app.sh                        Baut das .app-Bundle
   make-dmg.sh                         Erzeugt ein DMG mit Programme-Verknüpfung
-  make-icon.py                        Erzeugt das Icon neu (benötigt Pillow)
+  make-icon.py                        Erzeugt das App-Icon (benötigt Pillow)
 ```
