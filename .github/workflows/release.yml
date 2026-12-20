@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version ermitteln
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Support/Info.plist)"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${VERSION}"
+
+      - name: App bauen
+        env:
+          UNIVERSAL: "1"
+          MARKETING_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          UPDATE_REPOSITORY: ${{ github.repository }}
+        run: ./scripts/build-app.sh
+
+      - name: App prüfen
+        run: |
+          APP="dist/Passwort-Entferner.app"
+          test -x "$APP/Contents/MacOS/PasswortEntferner"
+          lipo -archs "$APP/Contents/MacOS/PasswortEntferner"
+          codesign --verify --verbose "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UpdateRepository' "$APP/Contents/Info.plist"
+
+      - name: DMG und ZIP erstellen
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./scripts/make-dmg.sh "dist/Passwort-Entferner.app" "dist/Passwort-Entferner-${VERSION}.dmg"
+          ditto -c -k --keepParent "dist/Passwort-Entferner.app" "dist/Passwort-Entferner-${VERSION}.zip"
+          cd dist
+          shasum -a 256 "Passwort-Entferner-${VERSION}.dmg" "Passwort-Entferner-${VERSION}.zip" > "SHA256SUMS-${VERSION}.txt"
+          cat "SHA256SUMS-${VERSION}.txt"
+
+      - name: Build-Artefakte speichern
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Passwort-Entferner-${{ steps.version.outputs.version }}
+          path: |
+            dist/Passwort-Entferner-*.dmg
+            dist/Passwort-Entferner-*.zip
+            dist/SHA256SUMS-*.txt
+
+      - name: Release veröffentlichen
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > release-notes.md <<EOF
+          Fertige App für macOS 13 oder neuer (Apple Silicon und Intel).
+
+          Installation: DMG öffnen und „Passwort-Entferner“ in den Ordner „Programme“ ziehen.
+
+          Erststart: Falls macOS die App blockiert, Rechtsklick auf die App und „Öffnen“ wählen. Falls das nicht hilft: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“.
+
+          Die App ist nur ad hoc signiert. Für eine stille Freigabe durch Apple ist ein kostenpflichtiges Apple-Entwicklerkonto nötig.
+
+          SHA-256-Prüfsummen stehen in SHA256SUMS-${VERSION}.txt.
+          EOF
+          FILES=("dist/Passwort-Entferner-${VERSION}.dmg" "dist/Passwort-Entferner-${VERSION}.zip" "dist/SHA256SUMS-${VERSION}.txt")
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" -R "$GITHUB_REPOSITORY" --title "Passwort-Entferner ${VERSION}" --notes-file release-notes.md
+          fi
