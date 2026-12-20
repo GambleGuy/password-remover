@@ -3,6 +3,7 @@ import Foundation
 struct AppUpdate: Equatable {
     let version: String
     let downloadURL: URL
+    let zipURL: URL?
     let releaseURL: URL
 }
 
@@ -11,6 +12,7 @@ enum UpdateState: Equatable {
     case checking
     case upToDate(String)
     case available(AppUpdate)
+    case installing(String)
     case failed(String)
 }
 
@@ -89,15 +91,20 @@ struct UpdateChecker {
 
         let releaseURL = (json["html_url"] as? String).flatMap(URL.init(string:))
         let assets = json["assets"] as? [[String: Any]] ?? []
-        let downloadURL = assetURL(in: assets, extensions: [".dmg"])
-            ?? assetURL(in: assets, extensions: [".zip"])
-            ?? releaseURL
+        let dmgURL = assetURL(in: assets, extensions: [".dmg"])
+        let zipURL = assetURL(in: assets, extensions: [".zip"])
+        let downloadURL = dmgURL ?? zipURL ?? releaseURL
 
         guard let downloadURL else {
             throw UpdateError.invalidResponse
         }
 
-        return AppUpdate(version: latest, downloadURL: downloadURL, releaseURL: releaseURL ?? downloadURL)
+        return AppUpdate(
+            version: latest,
+            downloadURL: downloadURL,
+            zipURL: zipURL,
+            releaseURL: releaseURL ?? downloadURL
+        )
     }
 
     private static func assetURL(in assets: [[String: Any]], extensions: [String]) -> URL? {
