@@ -63,7 +63,9 @@ Wenn dich das stört, kannst du später ein Apple-Entwicklerkonto einrichten und
 
 ### Updates
 
-Die App prüft beim Start und über **Nach Updates suchen** (unten im Fenster), ob auf GitHub eine neuere Version liegt. Wenn ja, zeigt sie **Version X.Y.Z herunterladen**. Der Knopf öffnet das DMG im Browser. Ziehe die neue App in **Programme** und bestätige **Ersetzen**.
+Die App prüft beim Start und über **Nach Updates suchen** (unten im Fenster), ob auf GitHub eine neuere Version liegt. Wenn ja, klicke auf **Jetzt aktualisieren**. Die App lädt die neue Version, ersetzt sich selbst in „Programme“ und startet neu. Du musst nichts ziehen, und macOS zeigt keine Warnung, weil die neue Datei nicht aus dem Browser kommt.
+
+**Im Browser laden** ist der Ersatzweg: Er öffnet das DMG im Browser. Dann ziehst du die neue App von Hand in **Programme** und wählst **Ersetzen**. Nach einem Browser-Download kann macOS wieder **Trotzdem öffnen** verlangen.
 
 Eine neue Version veröffentlichst du so:
 
@@ -111,7 +113,7 @@ Leere und doppelte Zeilen werden ignoriert. Leerzeichen am Anfang oder Ende eine
 
 - Die Passwortliste liegt als ein Eintrag im lokalen Anmeldeschlüsselbund von macOS (Dienst `de.freebuff.passwortentferner`, Konto `passwortliste`). Sie wird nicht in den App-Einstellungen oder in einer Datei gespeichert, nicht in iCloud synchronisiert und nicht gesendet.
 - Der Schlüsselbund ist durch deine macOS-Anmeldung geschützt. Beim ersten Zugriff kann macOS nach der Freigabe fragen. Wähle **Immer erlauben**, damit die App die Liste ohne weitere Nachfrage laden und speichern kann.
-- Die Update-Prüfung fragt nur die neueste Veröffentlichung auf GitHub ab. Dabei werden keine Passwörter und keine PDF-Daten gesendet.
+- Die Update-Prüfung fragt nur die neueste Veröffentlichung auf GitHub ab. Für die automatische Aktualisierung lädt die App das ZIP-Paket der neuen Version von GitHub, prüft Bundle-ID, Version und Signatur und ersetzt dann die App in „Programme“. Dabei werden keine Passwörter und keine PDF-Daten gesendet.
 - Die App probiert nur die Passwörter, die du einträgst. Sie hat keine Wörterbücher und kein automatisches Durchprobieren aller Möglichkeiten.
 - Eine Kopie wird erst geschrieben, wenn ein Passwort passt. Danach liest die App die neue Datei erneut und prüft, dass sie nicht mehr verschlüsselt ist.
 - Bei mehreren PDFs läuft eine PDF nach der anderen. Ein Fehler bei einer PDF stoppt die anderen nicht. Am Ende siehst du eine Zusammenfassung und das Ergebnis pro PDF in der Liste.
@@ -134,6 +136,7 @@ Sources/PasswortEntferner/
   PasswordList.swift                  Einlesen der Passwortliste
   PasswordStore.swift                 Speichern und Laden im Schlüsselbund
   UpdateChecker.swift                 Suche nach neuen Versionen auf GitHub
+  UpdateInstaller.swift               Lädt, prüft und installiert Updates
 Support/
   Info.plist                          App-Bundle-Metadaten
   AppIcon.icns, AppIcon-1024.png      App-Icon
