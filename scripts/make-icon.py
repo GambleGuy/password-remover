@@ -5,6 +5,7 @@ Needs Pillow: python3 -m pip install pillow
 Run from the project root: python3 scripts/make-icon.py
 """
 
+from io import BytesIO
 from pathlib import Path
 import struct
 
@@ -20,160 +21,181 @@ def px(value):
     return int(round(value * S))
 
 
-def rounded_mask(box, radius, size=SIZE):
-    mask = Image.new("L", (px(size), px(size)), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        tuple(px(v) for v in box), radius=px(radius), fill=255
-    )
+def box_px(box):
+    return [px(v) for v in box]
+
+
+def rounded_mask(box, radius):
+    mask = Image.new("L", (px(SIZE), px(SIZE)), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(box_px(box), radius=px(radius), fill=255)
     return mask
 
 
-def diagonal_gradient(size, top_left, bottom_right):
-    image = Image.new("RGB", (size, size))
-    pixels = image.load()
-    for y in range(size):
-        for x in range(size):
-            t = (x + y) / (2 * (size - 1))
-            pixels[x, y] = tuple(
-                int(round(a + (b - a) * t)) for a, b in zip(top_left, bottom_right)
-            )
-    return image.resize((px(SIZE), px(SIZE)), Image.Resampling.BICUBIC)
+def paste_mask(canvas, color, mask):
+    layer = Image.new("RGBA", canvas.size, color)
+    layer.putalpha(mask)
+    canvas.alpha_composite(layer)
 
 
-def vertical_gradient_mask(mask, top_color, bottom_color, box):
+def gradient_layer(mask, box, top_color, bottom_color):
     x0, y0, x1, y1 = box
     width, height = px(x1 - x0), px(y1 - y0)
     strip = Image.new("RGB", (1, max(height, 1)))
-    strip_pixels = strip.load()
     for y in range(height):
         t = y / max(height - 1, 1)
-        strip_pixels[0, y] = tuple(
-            int(round(a + (b - a) * t)) for a, b in zip(top_color, bottom_color)
+        strip.putpixel(
+            (0, y),
+            tuple(int(round(a + (b - a) * t)) for a, b in zip(top_color, bottom_color)),
         )
     gradient = strip.resize((width, height), Image.Resampling.NEAREST).convert("RGBA")
-    layer = Image.new("RGBA", mask.size, (0, 0, 0, 0))
+    layer = Image.new("RGBA", (px(SIZE), px(SIZE)), (0, 0, 0, 255))
     layer.paste(gradient, (px(x0), px(y0)))
     layer.putalpha(mask)
     return layer
 
 
-def paste_mask(canvas, color, mask, offset=(0, 0)):
-    layer = Image.new("RGBA", canvas.size, color)
-    layer.putalpha(mask)
-    if offset != (0, 0):
-        shifted = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        shifted.paste(layer, (px(offset[0]), px(offset[1])))
-        layer = shifted
-    canvas.alpha_composite(layer)
-
-
 def build_icon():
     canvas = Image.new("RGBA", (px(SIZE), px(SIZE)), (0, 0, 0, 0))
 
-    # Rounded-square app tile.
-    tile_box = (92, 86, 932, 926)
-    tile_mask = rounded_mask(tile_box, 214)
+    # --- Tile -------------------------------------------------------------
+    tile_box = (98, 90, 926, 918)
+    tile_radius = 208
+    tile_mask = rounded_mask(tile_box, tile_radius)
 
-    # Soft shadow under the tile.
     shadow_mask = Image.new("L", canvas.size, 0)
     ImageDraw.Draw(shadow_mask).rounded_rectangle(
-        tuple(px(v) for v in (102, 116, 922, 944)), radius=px(214), fill=105
+        box_px((106, 122, 918, 942)), radius=px(tile_radius), fill=115
     )
-    shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(px(24)))
-    paste_mask(canvas, (20, 24, 70, 255), shadow_mask)
+    shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(px(22)))
+    paste_mask(canvas, (16, 22, 70, 255), shadow_mask)
 
-    gradient = diagonal_gradient(256, (59, 130, 246), (49, 46, 129)).convert("RGBA")
-    gradient.putalpha(tile_mask)
-    canvas.alpha_composite(gradient)
+    tile = gradient_layer(tile_mask, (90, 82, 934, 926), (58, 134, 246), (45, 40, 170))
+    canvas.alpha_composite(tile)
 
-    # Subtle light rim and top sheen.
+    # Soft light glow at the top.
+    glow = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(glow).ellipse(box_px((-60, -200, 1084, 400)), fill=52)
+    glow = glow.filter(ImageFilter.GaussianBlur(px(90)))
+    glow = ImageChops.multiply(glow, tile_mask)
+    paste_mask(canvas, (255, 255, 255, 255), glow)
+
+    # Thin light rim inside the tile.
     rim = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    rim_draw = ImageDraw.Draw(rim)
-    rim_draw.rounded_rectangle(
-        tuple(px(v) for v in (104, 98, 920, 914)),
-        radius=px(202),
-        outline=(255, 255, 255, 42),
-        width=px(5),
+    ImageDraw.Draw(rim).rounded_rectangle(
+        box_px((112, 104, 912, 904)),
+        radius=px(tile_radius - 14),
+        outline=(255, 255, 255, 48),
+        width=px(4),
     )
     canvas.alpha_composite(rim)
 
-    # White document with a folded corner.
-    doc_box = (346, 186, 678, 802)
-    doc_mask = rounded_mask(doc_box, 36)
+    # --- Document ---------------------------------------------------------
+    sheet_box = (352, 172, 672, 818)
+    sheet_radius = 38
+    fold = 96
+
+    sheet_mask = rounded_mask(sheet_box, sheet_radius)
     cut = Image.new("L", canvas.size, 0)
     ImageDraw.Draw(cut).polygon(
-        [(px(580), px(180)), (px(684), px(180)), (px(684), px(288))], fill=255
+        [
+            (px(sheet_box[2] - fold - 160), px(sheet_box[1] - 160)),
+            (px(sheet_box[2] + 160), px(sheet_box[1] - 160)),
+            (px(sheet_box[2] + 160), px(sheet_box[1] + fold + 160)),
+        ],
+        fill=255,
     )
-    doc_mask = ImageChops.subtract(doc_mask, cut)
+    sheet_mask = ImageChops.subtract(sheet_mask, cut)
 
-    doc_shadow = doc_mask.filter(ImageFilter.GaussianBlur(px(20)))
-    paste_mask(canvas, (15, 18, 60, 120), doc_shadow, offset=(0, 16))
+    sheet_shadow = sheet_mask.filter(ImageFilter.GaussianBlur(px(20)))
+    shifted = Image.new("L", canvas.size, 0)
+    shifted.paste(sheet_shadow, (0, px(18)))
+    paste_mask(canvas, (12, 16, 60, 110), shifted)
 
-    doc_layer = vertical_gradient_mask(doc_mask, (255, 255, 255), (235, 240, 255), doc_box)
-    canvas.alpha_composite(doc_layer)
+    sheet = gradient_layer(sheet_mask, sheet_box, (255, 255, 255), (232, 239, 255))
+    canvas.alpha_composite(sheet)
 
     draw = ImageDraw.Draw(canvas)
-    # Folded corner triangle.
+
+    # Folded corner.
+    fold_tip_x = sheet_box[2]
+    fold_tip_y = sheet_box[1]
     draw.polygon(
-        [(px(580), px(186)), (px(580), px(284)), (px(678), px(284))],
+        [
+            (px(fold_tip_x - fold), px(fold_tip_y + 2)),
+            (px(fold_tip_x - 2), px(fold_tip_y + fold)),
+            (px(fold_tip_x - fold), px(fold_tip_y + fold)),
+        ],
         fill=(191, 207, 250, 255),
     )
     draw.line(
-        [(px(584), px(188)), (px(584), px(280))],
-        fill=(255, 255, 255, 150),
+        [
+            (px(fold_tip_x - fold + 4), px(fold_tip_y + 4)),
+            (px(fold_tip_x - fold + 4), px(fold_tip_y + fold - 4)),
+        ],
+        fill=(255, 255, 255, 140),
         width=px(4),
     )
 
-    # Document text lines.
-    for y, width in ((278, 184), (322, 226), (366, 132)):
+    # Two text lines.
+    for x, y, width in ((392, 268, 150), (392, 316, 216)):
         draw.rounded_rectangle(
-            (px(392), px(y), px(392 + width), px(y + 16)),
-            radius=px(8),
-            fill=(203, 213, 225, 255),
+            (px(x), px(y), px(x + width), px(y + 18)),
+            radius=px(9),
+            fill=(206, 215, 230, 255),
         )
 
-    # Open padlock shackle.
-    amber = (251, 191, 36, 255)
-    shackle_width = px(46)
-    draw.arc(
-        (px(424), px(398), px(600), px(574)),
-        start=180,
-        end=360,
-        fill=amber,
-        width=shackle_width,
-    )
-    # Left leg goes into the lock body.
-    draw.rounded_rectangle(
-        (px(401), px(486), px(447), px(590)), radius=px(23), fill=amber
-    )
-    # Right leg is lifted out of the body, so the lock is visibly open.
-    draw.rounded_rectangle(
-        (px(577), px(432), px(623), px(500)), radius=px(23), fill=amber
+    # --- Open padlock -----------------------------------------------------
+    # Open padlock: an arc with two legs. The left leg reaches into the
+    # body, the right leg is a short capsule above the body.
+    shackle_color = (240, 152, 12, 255)
+    stroke = 44
+    half = stroke / 2
+    arc_box = (416, 420, 608, 612)
+    draw.arc(box_px(arc_box), start=180, end=360, fill=shackle_color, width=px(stroke))
+
+    # Rounded joints at the ends of the arc.
+    draw.ellipse(box_px((416, 516 - half, 416 + stroke, 516 + half)), fill=shackle_color)
+    draw.ellipse(
+        box_px((608 - stroke, 516 - half, 608, 516 + half)), fill=shackle_color
     )
 
-    # Lock body shadow and body.
-    lock_box = (376, 552, 648, 746)
-    body_mask = rounded_mask(lock_box, 46)
+    # Left leg goes down into the lock body.
+    draw.rectangle(
+        (px(416), px(516), px(416 + stroke), px(604)), fill=shackle_color
+    )
+    # Right leg is short and ends above the body: the lock is open.
+    draw.rounded_rectangle(
+        (px(608 - stroke), px(516), px(608), px(548)),
+        radius=px(half),
+        fill=shackle_color,
+    )
+
+    # Lock body.
+    body_box = (384, 574, 640, 762)
+    body_mask = rounded_mask(body_box, 52)
     body_shadow = body_mask.filter(ImageFilter.GaussianBlur(px(14)))
-    paste_mask(canvas, (18, 18, 55, 135), body_shadow, offset=(0, 12))
+    shifted_body = Image.new("L", canvas.size, 0)
+    shifted_body.paste(body_shadow, (0, px(12)))
+    paste_mask(canvas, (14, 16, 56, 125), shifted_body)
 
-    body_layer = vertical_gradient_mask(body_mask, (254, 240, 138), (245, 158, 11), lock_box)
-    canvas.alpha_composite(body_layer)
+    body = gradient_layer(body_mask, body_box, (254, 240, 138), (243, 156, 10))
+    canvas.alpha_composite(body)
 
-    body_highlight = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(body_highlight).rounded_rectangle(
-        tuple(px(v) for v in (396, 568, 628, 730)),
-        radius=px(34),
-        outline=(255, 255, 255, 70),
+    highlight = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(highlight).rounded_rectangle(
+        box_px((398, 588, 626, 748)),
+        radius=px(40),
+        outline=(255, 255, 255, 84),
         width=px(4),
     )
-    canvas.alpha_composite(body_highlight)
+    canvas.alpha_composite(highlight)
 
     # Keyhole.
     draw = ImageDraw.Draw(canvas)
-    draw.ellipse((px(486), px(604), px(538), px(656)), fill=(49, 46, 129, 255))
+    keyhole = (49, 46, 129, 255)
+    draw.ellipse(box_px((485, 622, 539, 676)), fill=keyhole)
     draw.rounded_rectangle(
-        (px(500), px(640), px(524), px(696)), radius=px(12), fill=(49, 46, 129, 255)
+        box_px((500, 660, 524, 712)), radius=px(12), fill=keyhole
     )
 
     return canvas
@@ -181,8 +203,6 @@ def build_icon():
 
 def png_bytes(image, size):
     resized = image.resize((size, size), Image.Resampling.LANCZOS)
-    from io import BytesIO
-
     buffer = BytesIO()
     resized.save(buffer, format="PNG", optimize=True)
     return buffer.getvalue()
