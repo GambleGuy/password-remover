@@ -77,7 +77,16 @@ final class AppModel: ObservableObject {
     }
 
     var canStart: Bool {
-        !items.isEmpty && !passwords.isEmpty && !isProcessing
+        !items.isEmpty && !passwords.isEmpty && !isProcessing && !isUpdateBusy
+    }
+
+    var isUpdateBusy: Bool {
+        switch updateState {
+        case .checking, .installing:
+            return true
+        default:
+            return false
+        }
     }
 
     var outputURLs: [URL] {
@@ -360,7 +369,7 @@ final class AppModel: ObservableObject {
 
     func checkForUpdates(userInitiated: Bool = true) async {
         guard UpdateChecker.isConfigured else { return }
-        if updateState == .checking { return }
+        if isUpdateBusy { return }
 
         updateState = .checking
         do {
@@ -371,7 +380,30 @@ final class AppModel: ObservableObject {
                 updateState = .upToDate(UpdateChecker.currentVersion)
             }
         } catch {
-            updateState = userInitiated ? .failed(error.localizedDescription) : .idle
+            updateState = userInitiated ? .failed("Update-Prüfung fehlgeschlagen: \(error.localizedDescription)") : .idle
+        }
+    }
+
+    func installUpdate() async {
+        guard !isProcessing, !isUpdateBusy else { return }
+        guard case .available(let update) = updateState else { return }
+
+        guard let zipURL = update.zipURL else {
+            // Kein ZIP im Release: im Browser öffnen.
+            NSWorkspace.shared.open(update.downloadURL)
+            return
+        }
+
+        updateState = .installing("Update wird geladen …")
+        do {
+            let newAppURL = try await UpdateInstaller.downloadApp(
+                from: zipURL,
+                expectedVersion: update.version
+            )
+            updateState = .installing("Update wird eingesetzt, die App startet neu …")
+            try await UpdateInstaller.installAndRelaunch(newAppURL: newAppURL)
+        } catch {
+            updateState = .failed("Update fehlgeschlagen: \(error.localizedDescription)")
         }
     }
 
