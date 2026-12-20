@@ -33,7 +33,7 @@ jobs:
           MARKETING_VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
           UPDATE_REPOSITORY: ${{ github.repository }}
-        run: ./scripts/build-app.sh
+        run: bash scripts/build-app.sh
 
       - name: App prüfen
         run: |
@@ -48,7 +48,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          ./scripts/make-dmg.sh "dist/Passwort-Entferner.app" "dist/Passwort-Entferner-${VERSION}.dmg"
+          bash scripts/make-dmg.sh "dist/Passwort-Entferner.app" "dist/Passwort-Entferner-${VERSION}.dmg"
           ditto -c -k --keepParent "dist/Passwort-Entferner.app" "dist/Passwort-Entferner-${VERSION}.zip"
           cd dist
           shasum -a 256 "Passwort-Entferner-${VERSION}.dmg" "Passwort-Entferner-${VERSION}.zip" > "SHA256SUMS-${VERSION}.txt"
