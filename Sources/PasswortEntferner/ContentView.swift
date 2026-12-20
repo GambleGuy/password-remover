@@ -583,8 +583,13 @@ struct ContentView: View {
     private var updateRow: some View {
         if UpdateChecker.isConfigured {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(.secondary)
+                if model.isUpdateBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(.secondary)
+                }
 
                 Text(updateText)
                     .font(.caption)
@@ -594,13 +599,21 @@ struct ContentView: View {
                 Spacer(minLength: 12)
 
                 if case .available(let update) = model.updateState {
-                    Button {
+                    Button("Im Browser laden") {
                         NSWorkspace.shared.open(update.downloadURL)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Öffnet das DMG im Browser. Die App musst du dann von Hand in den Ordner „Programme“ ziehen.")
+
+                    Button {
+                        Task { await model.installUpdate() }
                     } label: {
-                        Label("Version \(update.version) herunterladen", systemImage: "arrow.down.circle")
+                        Label("Jetzt aktualisieren", systemImage: "arrow.down.circle")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .disabled(model.isProcessing)
                 }
 
                 Button("Nach Updates suchen") {
@@ -608,7 +621,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(model.updateState == .checking)
+                .disabled(model.isUpdateBusy)
             }
         }
     }
@@ -623,8 +636,10 @@ struct ContentView: View {
             return "Du hast die neueste Version (\(UpdateChecker.currentVersion))."
         case .available(let update):
             return "Version \(update.version) ist verfügbar. Du hast \(UpdateChecker.currentVersion)."
+        case .installing(let message):
+            return message
         case .failed(let message):
-            return "Update-Prüfung fehlgeschlagen: \(message)"
+            return message
         }
     }
 
@@ -632,7 +647,7 @@ struct ContentView: View {
         switch model.updateState {
         case .failed:
             return Color.orange
-        case .available:
+        case .available, .installing:
             return Color.accentColor
         default:
             return Color(nsColor: .secondaryLabelColor)
