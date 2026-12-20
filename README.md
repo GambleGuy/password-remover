@@ -13,7 +13,20 @@ Auf GitHub baut ein Automat (GitHub Actions) die App auf einem Mac. Du lädst da
 ### Einmalig einrichten
 
 1. Lege auf [github.com](https://github.com) ein neues, leeres Repository an, zum Beispiel `passwort-entferner`. Öffentlich ist am einfachsten, weil GitHub Actions dort kostenlos ist.
-2. Entpacke den Projektordner auf deinem Mac. Öffne das Terminal im Ordner `Passwort-Entferner` und führe aus (ersetze `DEIN-NAME`):
+2. Lade die Dateien hoch. Das geht im Browser oder mit dem Terminal.
+
+   **Im Browser (ohne Terminal):** Öffne die leere Repository-Seite und klicke auf **uploading an existing file**. Entpacke den Projektordner auf deinem Mac. Ziehe die Dateien und Ordner `Package.swift`, `README.md`, `Sources`, `Support` und `scripts` in das Browserfenster und klicke auf **Commit changes**. GitHub lehnt versteckte Dateien ab, die mit einem Punkt beginnen. Der Ordner `.github` und die Datei `.gitignore` fehlen deshalb noch:
+
+   - Klicke auf **Add file → Create new file**.
+   - Tippe als Dateinamen `.github/workflows/release.yml` ein. Die Schrägstriche erzeugen die Ordner automatisch.
+   - Öffne auf deinem Mac die Datei `.github/workflows/release.yml` mit einem Texteditor (im Finder mit **Cmd + Shift + .** sichtbar machen), kopiere den ganzen Inhalt und füge ihn ein.
+   - Klicke auf **Commit changes**.
+
+   Die Datei `.gitignore` ist optional und kann genauso angelegt werden.
+
+   Alternativ kannst du [GitHub Desktop](https://desktop.github.com) installieren. Damit lädst du den ganzen Ordner hoch, und versteckte Dateien sind kein Problem.
+
+   **Mit dem Terminal:** Öffne das Terminal im Ordner `Passwort-Entferner` und führe aus (ersetze `DEIN-NAME`):
 
    ```bash
    git init -b main
@@ -22,18 +35,20 @@ Auf GitHub baut ein Automat (GitHub Actions) die App auf einem Mac. Du lädst da
    git remote add origin https://github.com/DEIN-NAME/passwort-entferner.git
    git push -u origin main
    ```
-
-   Alternativ kannst du die Dateien im Browser auf der leeren Repository-Seite hochladen. Wichtig: Der Ordner `.github` muss mit hochgeladen werden.
 3. Öffne das Repository auf GitHub, gehe zu **Actions**, wähle links **Release** und klicke auf **Run workflow**. Nach etwa 3 Minuten kannst du unter dem Lauf das Artefakt `Passwort-Entferner-1.1.0` herunterladen. Darin liegen DMG, ZIP und Prüfsummen. So testest du den Bau, ohne etwas zu veröffentlichen.
 
 ### Version veröffentlichen
+
+**Im Browser (ohne Terminal):** Gehe zu **Releases** und klicke auf **Draft a new release**. Klicke bei Tag auf **Choose a tag**, tippe `v1.1.0` ein und wähle **Create new tag: v1.1.0 on publish**. Wähle als Ziel `main`, gib einen Titel ein und klicke auf **Publish release**. Der Automat startet, baut die App und hängt DMG und ZIP nach etwa 3 Minuten an diese Veröffentlichung an. Lade die Seite neu, um die Dateien zu sehen.
+
+**Mit dem Terminal:**
 
 ```bash
 git tag v1.1.0
 git push origin v1.1.0
 ```
 
-Der Automat baut die App und legt unter **Releases** die Version mit DMG und ZIP ab. Lade das DMG herunter, öffne es und ziehe **Passwort-Entferner** in den Ordner **Programme**.
+Lade danach das DMG unter **Releases** herunter, öffne es und ziehe **Passwort-Entferner** in den Ordner **Programme**.
 
 Das Repository und die Versionsnummer werden automatisch in die App eingetragen. Die Versionsnummer kommt aus dem Tag (`v1.1.0` wird zu `1.1.0`).
 
@@ -53,7 +68,9 @@ Die App prüft beim Start und über **Nach Updates suchen** (unten im Fenster), 
 Eine neue Version veröffentlichst du so:
 
 1. Optional: Setze in `Support/Info.plist` `CFBundleShortVersionString` auf die neue Version, zum Beispiel `1.2.0`.
-2. Committe die Änderung, setze einen Tag und pushe ihn:
+2. Lade die geänderte `Support/Info.plist` im Browser hoch (Datei im Repository öffnen → Stift-Symbol → Änderung bestätigen) oder committe sie mit dem Terminal. Veröffentliche dann die neue Version wie oben beschrieben mit dem Tag `v1.2.0`.
+
+   Mit dem Terminal:
 
    ```bash
    git add -A
